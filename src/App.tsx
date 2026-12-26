@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import confetti from 'canvas-confetti'
 
 export default function App(){
@@ -9,8 +9,102 @@ export default function App(){
   const [spinsLeft, setSpinsLeft] = useState(1)
   const [watchedAd, setWatchedAd] = useState(false)
   const [adLoading, setAdLoading] = useState(false)
+  const [soundEnabled, setSoundEnabled] = useState(true)
 
   const prizes = ["R5 Airtime","R10 Airtime","R2 Airtime","Try Again","R5 Airtime","R20 JACKPOT","R1 Airtime","Try Again"]
+
+  // Audio Context Ref for Web Audio API synthesis
+  const audioCtxRef = useRef<AudioContext | null>(null)
+
+  const getAudioContext = () => {
+    if (!audioCtxRef.current) {
+      const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext
+      if (AudioContextClass) {
+        audioCtxRef.current = new AudioContextClass()
+      }
+    }
+    if (audioCtxRef.current && audioCtxRef.current.state === 'suspended') {
+      audioCtxRef.current.resume()
+    }
+    return audioCtxRef.current
+  }
+
+  const playClickSound = () => {
+    if (!soundEnabled) return
+    try {
+      const ctx = getAudioContext()
+      if (!ctx) return
+      const osc = ctx.createOscillator()
+      const gain = ctx.createGain()
+      osc.type = 'sine'
+      osc.frequency.setValueAtTime(600, ctx.currentTime)
+      osc.frequency.exponentialRampToValueAtTime(300, ctx.currentTime + 0.05)
+      gain.gain.setValueAtTime(0.15, ctx.currentTime)
+      gain.gain.linearRampToValueAtTime(0.01, ctx.currentTime + 0.05)
+      osc.connect(gain)
+      gain.connect(ctx.destination)
+      osc.start()
+      osc.stop(ctx.currentTime + 0.05)
+    } catch (e) {}
+  }
+
+  const playTickSound = () => {
+    if (!soundEnabled) return
+    try {
+      const ctx = getAudioContext()
+      if (!ctx) return
+      const osc = ctx.createOscillator()
+      const gain = ctx.createGain()
+      osc.type = 'triangle'
+      osc.frequency.setValueAtTime(800, ctx.currentTime)
+      gain.gain.setValueAtTime(0.1, ctx.currentTime)
+      gain.gain.linearRampToValueAtTime(0.01, ctx.currentTime + 0.03)
+      osc.connect(gain)
+      gain.connect(ctx.destination)
+      osc.start()
+      osc.stop(ctx.currentTime + 0.03)
+    } catch (e) {}
+  }
+
+  const playWinSound = () => {
+    if (!soundEnabled) return
+    try {
+      const ctx = getAudioContext()
+      if (!ctx) return
+      const notes = [523.25, 659.25, 783.99, 1046.50] // C5, E5, G5, C6
+      notes.forEach((freq, index) => {
+        const osc = ctx.createOscillator()
+        const gain = ctx.createGain()
+        osc.type = 'sine'
+        osc.frequency.setValueAtTime(freq, ctx.currentTime + index * 0.1)
+        gain.gain.setValueAtTime(0.2, ctx.currentTime + index * 0.1)
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + index * 0.1 + 0.3)
+        osc.connect(gain)
+        gain.connect(ctx.destination)
+        osc.start(ctx.currentTime + index * 0.1)
+        osc.stop(ctx.currentTime + index * 0.1 + 0.3)
+      })
+    } catch (e) {}
+  }
+
+  const playLoseSound = () => {
+    if (!soundEnabled) return
+    try {
+      const ctx = getAudioContext()
+      if (!ctx) return
+      const osc = ctx.createOscillator()
+      const gain = ctx.createGain()
+      osc.type = 'sawtooth'
+      osc.frequency.setValueAtTime(300, ctx.currentTime)
+      osc.frequency.linearRampToValueAtTime(150, ctx.currentTime + 0.3)
+      gain.gain.setValueAtTime(0.1, ctx.currentTime)
+      gain.gain.linearRampToValueAtTime(0.01, ctx.currentTime + 0.3)
+      osc.connect(gain)
+      gain.connect(ctx.destination)
+      osc.start()
+      osc.stop(ctx.currentTime + 0.3)
+    } catch (e) {}
+  }
 
   // Daily spin limit management
   useEffect(() => {
@@ -39,6 +133,7 @@ export default function App(){
   }
 
   const spin = () => {
+    playClickSound()
     if (spinning) return
     if (spinsLeft <= 0) {
       alert("No spins left! Watch an ad to get an extra spin.")
@@ -47,10 +142,22 @@ export default function App(){
 
     setSpinning(true)
     setResult(null)
+
+    // Play spinning ticking loop
+    let tickCount = 0
+    const tickInterval = setInterval(() => {
+      playTickSound()
+      tickCount++
+      if (tickCount > 30) {
+        clearInterval(tickInterval)
+      }
+    }, 100)
+
     const newRot = rotation + Math.random() * 360 + 1440
     setRotation(newRot)
 
     setTimeout(() => {
+      clearInterval(tickInterval)
       const prize = prizes[Math.floor(Math.random() * prizes.length)]
       setResult(prize)
       setSpinning(false)
@@ -59,21 +166,27 @@ export default function App(){
       updateSpinsStorage(remaining, watchedAd)
 
       if (prize.includes("R5") || prize.includes("R10") || prize.includes("R20") || prize.includes("R1") || prize.includes("R2")) {
+        playWinSound()
         confetti({ particleCount: 150, spread: 90 })
+      } else {
+        playLoseSound()
       }
     }, 3000)
   }
 
   const watchAdForSpin = () => {
+    playClickSound()
     setAdLoading(true)
     setTimeout(() => {
       setAdLoading(false)
       updateSpinsStorage(1, true)
+      playWinSound()
       alert("📺 Ad watched successfully! You got 1 extra spin!")
     }, 3000)
   }
 
   const claim = () => {
+    playClickSound()
     if (!phone || phone.trim() === '') {
       alert("Phone number cannot be empty!")
       return
@@ -87,7 +200,19 @@ export default function App(){
   }
 
   return(
-    <div style={{minHeight:'100vh',background:'#0f0f0f',color:'white',display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',padding:20,textAlign:'center'}}>
+    <div style={{minHeight:'100vh',background:'#0f0f0f',color:'white',display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',padding:20,textAlign:'center',position:'relative'}}>
+      
+      {/* Sound Toggle Button */}
+      <button 
+        onClick={() => {
+          setSoundEnabled(!soundEnabled)
+          playClickSound()
+        }}
+        style={{position:'absolute',top:20,right:20,background:'#222',color:'white',border:'1px solid #444',padding:'8px 14px',borderRadius:20,cursor:'pointer',fontSize:14,fontWeight:'bold'}}
+      >
+        {soundEnabled ? '🔊 Sound: ON' : '🔇 Sound: OFF'}
+      </button>
+
       <h1 style={{fontSize:32,fontWeight:900,color:'#facc15'}}>MARONZA SPIN & WIN</h1>
       <p>Win R5 Airtime Instantly!</p>
       
